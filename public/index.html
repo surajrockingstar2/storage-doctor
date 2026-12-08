@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Storage Doctor</title>
+<meta name="description" content="Find duplicates, junk and large files on your phone and plan a cleanup. Files never leave your device.">
+<meta name="theme-color" content="#00463c">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, practical utility — a mechanic's diagnosis, not an alarm.
+   IDEA: the Settings > Storage meter, pulled apart into a sorting tray.
+   PICTURE: one huge segmented storage bar with the reclaimable figure.
+   COLOUR/TYPE: deep green field, white, lime-white, coral for waste; Inter Tight + Inter.
+   LAYOUT: meter + scan controls first, findings as expandable trays, guide last. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1513);--ink:light-dark(#10201c,#e8efec);--mute:light-dark(#5a6b66,#9aaba5);--line:light-dark(#dfe6e3,#25302c);--card:light-dark(#f4f7f5,#161e1b);--g:#00463c;--lime:#e6f5c8;--coral:#ff6f59;--acc:light-dark(#00463c,#bfe39a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;padding-bottom:96px}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;line-height:1.05;text-wrap:balance;margin:0}
+.band{padding:clamp(28px,4vw,64px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+button,.btn{font:600 16px Inter,sans-serif;min-height:44px;padding:10px 18px;border-radius:12px;border:0;cursor:pointer}
+button:focus-visible,label.btn:focus-within,input:focus-visible,summary:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+.scroll{overflow-x:auto}.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.hero{background:var(--g);color:#fff}
+.hero .top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:baseline}
+.hero h1{font-size:clamp(32px,5vw,48px)}
+.hero p.lead{color:var(--lime);margin:10px 0 0;max-width:62ch}
+.meter{margin-top:28px}
+.big{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:flex-end}
+.big .n{font:700 clamp(44px,9vw,84px)/1 "Inter Tight",sans-serif;color:var(--lime)}
+.big .lbl{color:var(--lime);opacity:.85}
+.bar{display:flex;height:56px;border-radius:14px;overflow:hidden;background:#0a3a32;margin-top:18px;box-shadow:inset 0 -6px 0 rgba(0,0,0,.18)}
+.bar span{height:100%;transition:width .6s ease;box-shadow:inset 0 2px 0 rgba(255,255,255,.25)}
+.bar .waste{background:repeating-linear-gradient(135deg,var(--coral) 0 8px,#ff8a78 8px 16px)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:12px;font-size:14px;color:#dfeee6}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.controls{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}
+.btn.pri{background:var(--lime);color:var(--g)}.btn.sec{background:transparent;color:#fff;border:1.5px solid #6f9a8f}
+.btn input{position:absolute;width:1px;height:1px;opacity:0}label.btn{position:relative;display:inline-flex;align-items:center}
+.note{font-size:14px;color:#c4ddd4;margin-top:14px}
+.prog{height:6px;background:#0a3a32;border-radius:3px;margin-top:14px;overflow:hidden;display:none}.prog b{display:block;height:100%;width:0;background:var(--lime)}
+.phone{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-top:22px;padding-top:18px;border-top:1px solid #1f5a4f;font-size:14px;color:#dfeee6}
+.phone input{width:84px;font:16px Inter;padding:8px 10px;border-radius:10px;border:0;background:#0a3a32;color:#fff}
+.sample{display:inline-block;font-size:13px;background:#0a3a32;color:var(--lime);padding:2px 10px;border-radius:99px}
+</style>
+<header class="band hero"><div class="wrap">
+  <div class="top"><h1>Storage Doctor</h1><span class="sample" id="sampleTag">Showing a sample scan</span></div>
+  <p class="lead">Choose the folders that fill up phones: DCIM, Pictures, Download, WhatsApp, Movies. Everything is analyzed on your phone; no file leaves it.</p>
+  <div class="meter">
+    <div class="big"><div><div class="n num" id="reclaim">—</div><div class="lbl">can likely be freed</div></div><div><div class="num" style="font:600 22px 'Inter Tight'" id="scanned">—</div><div class="lbl" id="scanCount"></div></div></div>
+    <div class="bar" id="bar" role="img" aria-label="Scanned storage by category"></div>
+    <div class="legend" id="legend"></div>
+  </div>
+  <div class="controls">
+    <label class="btn pri">Scan a folder<input type="file" id="dirIn" webkitdirectory multiple></label>
+    <label class="btn sec">Pick files or photos<input type="file" id="fileIn" multiple></label>
+    <button class="btn sec" id="resetBtn">Clear scan</button>
+  </div>
+  <div class="prog" id="prog"><b></b></div>
+  <div class="note" id="status">Folder scanning works in Chrome on Android. On iPhone, use “Pick files or photos”.</div>
+  <div class="phone">Your phone, from Settings → Storage:
+    <label>Capacity <input id="cap" type="number" inputmode="decimal" min="1" placeholder="128"> GB</label>
+    <label>Free now <input id="free" type="number" inputmode="decimal" min="0" placeholder="6"> GB</label>
+    <span id="after"></span>
+  </div>
+</div></header>
+
+<style>
+.diag{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px;margin-top:18px}
+.diag div{background:var(--card);border-radius:14px;padding:14px 16px}
+.diag b{display:block;font:700 26px "Inter Tight",sans-serif}
+.diag span{font-size:14px;color:var(--mute)}
+.verdict{font-size:clamp(22px,3vw,30px);max-width:30ch}
+</style>
+<section class="band"><div class="wrap">
+  <h2 class="verdict" id="verdict">Diagnosis</h2>
+  <div class="diag" id="diag"></div>
+</div></section>
+
+<style>
+.finds{display:grid;gap:12px;margin-top:20px}
+details.f{border:1px solid var(--line);border-radius:16px;overflow:hidden}
+details.f summary{list-style:none;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;padding:16px;cursor:pointer}
+details.f summary::-webkit-details-marker{display:none}
+.dot{width:14px;height:14px;border-radius:50%}
+.f h3{font-size:19px}.f p{margin:4px 0 0;color:var(--mute);font-size:15px}
+.f .sz{font:700 20px "Inter Tight",sans-serif;text-align:right}.f .sz small{display:block;font:400 13px Inter;color:var(--mute)}
+.f .body{border-top:1px solid var(--line);padding:6px 16px 14px}
+.f .tools{display:flex;flex-wrap:wrap;gap:8px;padding:10px 0}
+.f .tools button{background:var(--card);color:var(--ink);font-size:14px;min-height:40px}
+.row{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.row input{width:22px;height:22px;accent-color:var(--coral)}
+.row .nm{overflow-wrap:anywhere;font-size:15px}.row .pt{display:block;font-size:13px;color:var(--mute)}
+.row .s{font-size:14px;text-align:right}
+.keep{font-size:12px;background:var(--lime);color:var(--g);border-radius:6px;padding:1px 6px;margin-left:6px}
+.empty{color:var(--mute);padding:20px 0}
+.more{font-size:14px;color:var(--mute);padding-top:8px}
+</style>
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2 style="font-size:30px">What you can clean</h2>
+  <p style="color:var(--mute);margin:8px 0 0">Tick files to add them to your cleanup list. For duplicates, the oldest copy is kept unticked.</p>
+  <div class="finds" id="finds"></div>
+</div></section>
+
+<style>
+.largest table{width:100%;border-collapse:collapse;margin-top:16px;font-size:15px}
+.largest th{text-align:left;font-weight:600;color:var(--mute);font-size:13px;padding:8px}
+.largest td{padding:10px 8px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.largest td.r,.largest th.r{text-align:right}
+</style>
+<section class="band largest" style="padding-top:0"><div class="wrap">
+  <h2 style="font-size:30px">Biggest files</h2>
+  <table class="stack"><thead><tr><th>File</th><th>Type</th><th>Modified</th><th class="r">Size</th></tr></thead><tbody id="big"></tbody></table>
+</div></section>
+
+<style>
+.guide{background:var(--card)}
+.tabs{display:flex;gap:8px;margin-top:16px}
+.tabs button{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+.tabs button[aria-selected=true]{background:var(--g);color:#fff;border-color:var(--g)}
+.steps{counter-reset:s;list-style:none;padding:0;margin:20px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px}
+.steps li{background:var(--bg);border-radius:14px;padding:16px 16px 16px 60px;position:relative}
+.steps li::before{counter-increment:s;content:counter(s);position:absolute;left:16px;top:14px;width:30px;height:30px;border-radius:50%;background:var(--lime);color:var(--g);font:700 16px/30px "Inter Tight";text-align:center}
+.steps b{display:block;margin-bottom:4px}.steps span{color:var(--mute);font-size:15px}
+</style>
+<section class="band guide"><div class="wrap">
+  <h2 style="font-size:30px">Space the scan can't see</h2>
+  <p style="color:var(--mute);margin:8px 0 0;max-width:68ch">App caches, offline downloads and “recently deleted” bins live outside the folders a browser can open. These are the usual big wins.</p>
+  <div class="tabs" role="tablist"><button role="tab" id="tA" aria-selected="true">Android</button><button role="tab" id="tI" aria-selected="false">iPhone</button></div>
+  <ol class="steps" id="steps"></ol>
+</div></section>
+
+<style>
+.dock{position:fixed;left:0;right:0;bottom:0;background:var(--g);color:#fff;padding:12px max(5vw,16px) calc(12px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;box-shadow:0 -6px 20px rgba(0,0,0,.2);transform:translateY(110%);transition:transform .25s}
+.dock.on{transform:none}
+.dock .t{font-weight:600}.dock .t small{display:block;font-weight:400;color:var(--lime);font-size:13px}
+.dock div{display:flex;gap:8px;flex-wrap:wrap}
+.dlg{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-end;justify-content:center;z-index:9}
+.dlg.on{display:flex}
+.dlg .in{background:var(--bg);width:min(640px,100%);max-height:85vh;overflow:auto;border-radius:20px 20px 0 0;padding:22px}
+.dlg ol{padding-left:22px}.dlg li{margin:6px 0}
+.dlg pre{background:var(--card);padding:12px;border-radius:10px;font-size:13px;max-height:200px;white-space:pre-wrap}
+</style>
+<div class="dock" id="dock">
+  <div class="t" id="selT">0 files selected<small>Delete them in your Files or Photos app</small></div>
+  <div><button class="btn sec" id="clrSel">Unselect</button><button class="btn pri" id="planBtn">Cleanup plan</button></div>
+</div>
+<div class="dlg" id="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgH"><div class="in">
+  <h2 id="dlgH" style="font-size:26px">Your cleanup plan</h2>
+  <p style="color:var(--mute)">A browser isn't allowed to delete files on your phone, so here's the list to work through. Copy it, then:</p>
+  <ol id="dlgSteps"></ol>
+  <pre id="dlgList"></pre>
+  <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px">
+    <button class="btn pri" style="background:var(--g);color:#fff" id="copyBtn">Copy list</button>
+    <button class="btn" style="background:var(--card);color:var(--ink)" id="doneBtn">I've deleted these</button>
+    <button class="btn" style="background:transparent;color:var(--ink)" id="closeBtn">Close</button>
+  </div>
+</div></div>
+
+<script>
+{
+const CATS={photo:['Photos','#bfe39a'],video:['Videos','#7fc8b4'],audio:['Audio','#ffd166'],doc:['Documents','#a9c4ff'],app:['Installers','#f4a3c4'],arch:['Archives','#c9b6ff'],other:['Other','#8fa39c']};
+const EXT={photo:'jpg jpeg png heic heif webp gif bmp dng raw',video:'mp4 mov mkv 3gp webm avi m4v',audio:'mp3 m4a aac wav ogg opus flac amr',doc:'pdf doc docx xls xlsx ppt pptx txt csv epub odt',app:'apk xapk apks aab ipa',arch:'zip rar 7z tar gz'};
+const extCat={};for(const k in EXT)for(const e of EXT[k].split(' '))extCat[e]=k;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=b=>b>=1e9?(b/1e9).toFixed(2)+' GB':b>=1e6?(b/1e6).toFixed(b>=1e8?0:1)+' MB':b>=1e3?Math.round(b/1e3)+' KB':b+' B';
+const day=864e5,now=Date.now();
+const fdate=t=>new Date(t).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
+let files=[],sel=new Set(),sample=false,open=new Set();
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+
+function cat(f){const e=(f.name.split('.').pop()||'').toLowerCase();if(extCat[e])return extCat[e];const t=f.type||'';if(t.startsWith('image/'))return'photo';if(t.startsWith('video/'))return'video';if(t.startsWith('audio/'))return'audio';return'other'}
+
+function makeSample(){
+  sample=true;let r=7;const rnd=()=>(r=(r*9301+49297)%233280)/233280;const L=[];
+  const add=(path,size,age)=>{const name=path.split('/').pop();L.push({name,path,size:Math.round(size),mod:now-age*day,cat:cat({name})})};
+  for(let i=0;i<180;i++)add(`DCIM/Camera/IMG_2026${String(100+i)}.jpg`,2.5e6+rnd()*4e6,5+rnd()*700);
+  for(let i=0;i<14;i++)add(`DCIM/Camera/VID_2026${String(300+i)}.mp4`,i<6?3e8+rnd()*9e8:4e7+rnd()*8e7,10+rnd()*500);
+  for(let i=0;i<95;i++)add(`Pictures/Screenshots/Screenshot_2026${String(1000+i)}.png`,6e5+rnd()*9e5,rnd()*600);
+  for(let i=0;i<60;i++)add(`Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Images/IMG-WA${String(i).padStart(4,'0')}.jpg`,1.5e5+rnd()*2e5,rnd()*400);
+  for(let i=0;i<22;i++)add(`Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Video/VID-WA${String(i).padStart(4,'0')}.mp4`,8e6+rnd()*4e7,rnd()*400);
+  ['boarding-pass.pdf','invoice_march.pdf','resume_v3.docx','ebook.epub','statement.pdf'].forEach(n=>add('Download/'+n,2e5+rnd()*5e6,30+rnd()*500));
+  ['game_update.apk','vpn_installer.apk','old_launcher.apk'].forEach(n=>add('Download/'+n,6e7+rnd()*1.2e8,120+rnd()*300));
+  ['photos_backup.zip','movie_subs.zip'].forEach(n=>add('Download/'+n,3e7+rnd()*4e8,200+rnd()*200));
+  for(let i=0;i<30;i++)add(`Music/Track ${i+1}.mp3`,4e6+rnd()*5e6,400);
+  for(let i=0;i<12;i++)add(`DCIM/.thumbnails/${1000+i}.jpg`,1e5+rnd()*5e4,rnd()*90);
+  for(let i=0;i<20;i++){const s=L[i*7%180];L.push({...s,path:`Pictures/Copied/${s.name}`,mod:s.mod+day*3,dupOf:s.path})}
+  for(let i=0;i<4;i++){const s=L[180+i];L.push({...s,path:`Movies/${s.name}`,mod:s.mod+day,dupOf:s.path})}
+  add('Download/empty.txt',0,40);
+  L.forEach((f,i)=>f.id='s'+i);
+  for(const f of L)f.hash=f.dupOf?f.dupOf:f.path; // sample: copies share a hash
+  return L;
+}
+
+async function hashFile(file){
+  const C=1<<20;let buf;
+  if(file.size<=32*C)buf=await file.arrayBuffer();
+  else{const m=Math.floor(file.size/2);buf=await new Blob([file.slice(0,C),file.slice(m,m+C),file.slice(file.size-C)]).arrayBuffer()}
+  const d=await crypto.subtle.digest('SHA-256',buf);return [...new Uint8Array(d)].slice(0,12).map(x=>x.toString(16).padStart(2,'0')).join('')+':'+file.size;
+}
+
+async function load(list){
+  const done=JSON.parse(store.get('sd_done')||'[]');
+  sample=false;sel.clear();
+  files=[...list].map((f,i)=>({id:'f'+i,name:f.name,path:f.webkitRelativePath||f.name,size:f.size,mod:f.lastModified||now,cat:cat(f),file:f})).filter(f=>!done.includes(f.path+'|'+f.size));
+  const bySize={};for(const f of files)if(f.size>4096)(bySize[f.size]=bySize[f.size]||[]).push(f);
+  const cand=Object.values(bySize).filter(g=>g.length>1).flat();
+  const pr=$('prog');pr.style.display='block';
+  for(let i=0;i<cand.length;i++){
+    $('status').textContent=`Checking possible duplicates: ${i+1} of ${cand.length}`;
+    pr.firstChild.style.width=((i+1)/cand.length*100)+'%';
+    try{cand[i].hash=await hashFile(cand[i].file)}catch(e){}
+  }
+  pr.style.display='none';
+  $('status').textContent=`Scanned ${files.length.toLocaleString()} files. Scan more folders to add to this result.`;
+  render();
+}
+
+function findings(){
+  const F=[];const p=f=>f.path.toLowerCase();
+  const groups={};for(const f of files)if(f.hash)(groups[f.hash]=groups[f.hash]||[]).push(f);
+  const dup=[];for(const g of Object.values(groups))if(g.length>1){g.sort((a,b)=>a.mod-b.mod);g.forEach((f,i)=>dup.push({f,keep:i===0}))}
+  F.push({k:'dup',t:'Duplicate files',d:'Exact copies, checked by content. The oldest copy stays unticked.',c:'#ff6f59',items:dup,pre:dup.filter(x=>!x.keep)});
+  const one=(k,t,d,c,test,pre=true)=>{const items=files.filter(test).sort((a,b)=>b.size-a.size).map(f=>({f}));F.push({k,t,d,c,items,pre:pre?items:[]})};
+  one('junk','Hidden junk and empty files','Thumbnail caches, .trashed leftovers, temp and empty files. Phones rebuild thumbnails when needed.','#ff6f59',f=>f.size===0||/\/\.thumbnails\/|\/\.trashed|\.tmp$|\.log$|\/cache\//.test('/'+p(f)));
+  one('apk','Leftover installers','App installers in downloads. Once the app is installed, these are just copies.','#f4a3c4',f=>f.cat==='app');
+  one('vid','Large videos','Videos over 100 MB. Back them up to cloud storage or a computer, then remove the phone copy.','#7fc8b4',f=>f.cat==='video'&&f.size>1e8&&!/whatsapp|telegram/.test(p(f)),false);
+  one('msg','Chat app media','Images and videos saved by WhatsApp, Telegram and similar. Forwarded memes and videos build up fast.','#7fc8b4',f=>/whatsapp|telegram|signal|messenger/.test(p(f))&&(f.cat==='photo'||f.cat==='video'),false);
+  one('shot','Screenshots','Most screenshots are useful for a day. These are older than 30 days.','#bfe39a',f=>/screenshot|screen_shot|screen shot/.test(p(f))&&now-f.mod>30*day);
+  one('dl','Old downloads','Files in Download not touched for 90 days.','#a9c4ff',f=>/(^|\/)downloads?\//.test(p(f))&&now-f.mod>90*day&&f.cat!=='app',false);
+  one('arch','Archives','Zip and other archives, often already extracted.','#c9b6ff',f=>f.cat==='arch'&&!/(^|\/)downloads?\//.test(p(f)),false);
+  const seen=new Set();for(const x of F){x.items=x.items.filter(i=>{if(seen.has(i.f.id))return false;seen.add(i.f.id);return true});x.pre=x.pre.filter(i=>x.items.includes(i));x.bytes=x.items.filter(i=>!i.keep).reduce((s,i)=>s+i.f.size,0)}
+  return F;
+}
+
+function render(){
+  $('sampleTag').style.display=sample?'':'none';
+  const total=files.reduce((s,f)=>s+f.size,0);
+  const F=findings();
+  const sure=F.filter(x=>['dup','junk','apk'].includes(x.k)).reduce((s,x)=>s+x.bytes,0);
+  const likely=sure+F.filter(x=>x.k==='shot'||x.k==='dl').reduce((s,x)=>s+x.bytes,0);
+  $('reclaim').textContent=files.length?fmt(likely):'—';
+  $('scanned').textContent=files.length?fmt(total)+' scanned':'Nothing scanned yet';
+  $('scanCount').textContent=files.length?files.length.toLocaleString()+' files':'';
+  const byCat={};for(const f of files)byCat[f.cat]=(byCat[f.cat]||0)+f.size;
+  const keys=Object.keys(CATS).filter(k=>byCat[k]);
+  const wasteShare=total?Math.min(likely/total,1):0;
+  $('bar').innerHTML=total?keys.map(k=>`<span style="width:${byCat[k]/total*(1-wasteShare)*100}%;background:${CATS[k][1]}"></span>`).join('')+`<span class="waste" style="width:${wasteShare*100}%"></span>`:'';
+  $('legend').innerHTML=keys.map(k=>`<span><i style="background:${CATS[k][1]}"></i>${CATS[k][0]} <span class="num">${fmt(byCat[k])}</span></span>`).join('')+(likely?`<span><i class="waste" style="background:var(--coral)"></i>Removable</span>`:'');
+  // diagnosis
+  const pct=total?likely/total:0;
+  $('verdict').textContent=!files.length?'Scan a folder to get a diagnosis':pct>.25?`About a quarter or more of what you scanned is clutter.`:pct>.1?`There's real space to win back here.`:`This looks tidy. The big wins are probably outside these folders.`;
+  const media=(byCat.photo||0)+(byCat.video||0);
+  const d=[[fmt(sure),'safe to delete: duplicates, junk, installers'],[fmt(likely-sure),'worth a look: old screenshots and downloads'],[total?Math.round(media/total*100)+'%':'—','of scanned space is photos and video'],[fmt(F.find(x=>x.k==='vid').bytes),'in videos over 100 MB, best moved to the cloud']];
+  $('diag').innerHTML=d.map(([b,s])=>`<div><b class="num">${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
+  // findings
+  window._F=F;
+  $('finds').innerHTML=F.filter(x=>x.items.length).map(x=>{
+    const shown=x.items.slice(0,200);
+    return `<details class="f" data-k="${x.k}" ${open.has(x.k)?'open':''}><summary><span class="dot" style="background:${x.c}"></span><div><h3>${esc(x.t)}</h3><p>${esc(x.d)}</p></div><div class="sz num">${fmt(x.bytes)}<small>${x.items.length} files</small></div></summary>
+    <div class="body"><div class="tools"><button data-a="all" data-k="${x.k}">Select ${x.k==='dup'?'extra copies':'all'}</button><button data-a="none" data-k="${x.k}">Unselect</button></div>
+    ${shown.map(i=>`<label class="row"><input type="checkbox" data-id="${i.f.id}" ${sel.has(i.f.id)?'checked':''}><span class="nm">${esc(i.f.name)}${i.keep?'<span class="keep">keep</span>':''}<span class="pt">${esc(i.f.path)} · ${fdate(i.f.mod)}</span></span><span class="s num">${fmt(i.f.size)}</span></label>`).join('')}
+    ${x.items.length>200?`<div class="more">Showing the 200 largest of ${x.items.length}. “Select all” includes every one.</div>`:''}</div></details>`}).join('')||`<p class="empty">${files.length?'Nothing obvious to clean in these folders. Try the steps below.':'Findings appear here after a scan.'}</p>`;
+  $('big').innerHTML=[...files].sort((a,b)=>b.size-a.size).slice(0,12).map(f=>`<tr><td>${esc(f.name)}<div style="font-size:13px;color:var(--mute)">${esc(f.path)}</div></td><td>${CATS[f.cat][0]}</td><td class="num">${fdate(f.mod)}</td><td class="r num">${fmt(f.size)}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">No files scanned yet.</td></tr>';
+  updSel();
+}
+
+function updSel(){
+  const ids=new Map(files.map(f=>[f.id,f]));let b=0;for(const id of sel)b+=(ids.get(id)||{size:0}).size;
+  $('selT').firstChild.textContent=`${sel.size} files · ${fmt(b)} selected`;
+  $('dock').classList.toggle('on',sel.size>0);
+  const cap=+$('cap').value,free=+$('free').value;
+  store.set('sd_phone',JSON.stringify({cap:$('cap').value,free:$('free').value}));
+  $('after').innerHTML=cap&&$('free').value!==''?`<b class="num">${(free/cap*100).toFixed(0)}% free</b> → <b class="num" style="color:var(--lime)">${((free+b/1e9)/cap*100).toFixed(0)}% free</b> after deleting your selection`:'';
+}
+
+$('finds').addEventListener('change',e=>{const id=e.target.dataset.id;if(!id)return;e.target.checked?sel.add(id):sel.delete(id);updSel()});
+$('finds').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;const x=window._F.find(f=>f.k===b.dataset.k);
+  if(b.dataset.a==='all')(x.k==='dup'?x.pre:x.items).forEach(i=>sel.add(i.f.id));else x.items.forEach(i=>sel.delete(i.f.id));
+  open.add(x.k);render()});
+$('finds').addEventListener('toggle',e=>{const k=e.target.dataset&&e.target.dataset.k;if(k)e.target.open?open.add(k):open.delete(k)},true);
+const pick=e=>{if(e.target.files.length){if(sample)files=[];load([...(sample?[]:files.filter(f=>f.file).map(f=>f.file)),...e.target.files])}e.target.value=''};
+$('dirIn').addEventListener('change',pick);$('fileIn').addEventListener('change',pick);
+$('resetBtn').addEventListener('click',()=>{files=[];sel.clear();sample=false;$('status').textContent='Scan cleared.';render()});
+$('clrSel').addEventListener('click',()=>{sel.clear();render()});
+$('cap').addEventListener('input',updSel);$('free').addEventListener('input',updSel);
+try{const p=JSON.parse(store.get('sd_phone')||'{}');if(p.cap)$('cap').value=p.cap;if(p.free)$('free').value=p.free}catch(e){}
+
+const chosen=()=>files.filter(f=>sel.has(f.id)).sort((a,b)=>a.path.localeCompare(b.path));
+$('planBtn').addEventListener('click',()=>{
+  const c=chosen();const dirs=[...new Set(c.map(f=>f.path.includes('/')?f.path.slice(0,f.path.lastIndexOf('/')):'(picked files)'))];
+  $('dlgSteps').innerHTML=[`Open <b>Files</b> (Android: Files by Google or My Files; iPhone: Photos or Files).`,`Go through ${dirs.length} folder${dirs.length>1?'s':''}: ${dirs.slice(0,4).map(esc).join(', ')}${dirs.length>4?'…':''}`,`Long-press a file, then tap the others on the list to select them together, and delete.`,`Empty the bin: Files → Trash on Android, Photos → Recently Deleted on iPhone. Space only comes back after this.`].map(s=>`<li>${s}</li>`).join('');
+  $('dlgList').textContent=c.map(f=>`${f.path}  (${fmt(f.size)})`).join('\n');
+  $('dlg').classList.add('on');$('copyBtn').focus();
+});
+$('copyBtn').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('dlgList').textContent);$('copyBtn').textContent='Copied'}catch(e){$('copyBtn').textContent='Select the list and copy it'}setTimeout(()=>$('copyBtn').textContent='Copy list',2200)});
+$('doneBtn').addEventListener('click',()=>{const c=chosen();if(!sample){const d=JSON.parse(store.get('sd_done')||'[]');store.set('sd_done',JSON.stringify(d.concat(c.map(f=>f.path+'|'+f.size)).slice(-5000)))}
+  files=files.filter(f=>!sel.has(f.id));sel.clear();$('dlg').classList.remove('on');$('status').textContent=`Removed ${c.length} files from the results. Rescan to confirm.`;render()});
+$('closeBtn').addEventListener('click',()=>$('dlg').classList.remove('on'));
+$('dlg').addEventListener('click',e=>{if(e.target.id==='dlg')$('dlg').classList.remove('on')});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')$('dlg').classList.remove('on')});
+
+const GUIDE={
+ A:[['Clear app caches','Settings → Apps → pick a big app (Chrome, Instagram, TikTok, Spotify) → Storage → Clear cache. Don\'t tap Clear data unless you\'re ready to sign in again.'],
+    ['Sort apps by size','Settings → Storage → Apps shows which apps take the most. Uninstall ones you haven\'t opened in months.'],
+    ['Empty Google Photos trash','After backing up with Google Photos, use Free up space in its account menu to remove backed-up phone copies.'],
+    ['Use WhatsApp\'s storage tool','WhatsApp → Settings → Storage and data → Manage storage lists chats by size and large forwarded files.'],
+    ['Remove offline downloads','Spotify, YouTube, Netflix and Maps keep offline copies. Each app\'s settings has a Downloads or Storage section.'],
+    ['Empty every bin','Files app Trash, Gallery Recycle bin and Photos Trash each hold deleted items for up to 30 days and still use space.']],
+ I:[['Check the storage list','Settings → General → iPhone Storage lists apps by size with recommendations at the top.'],
+    ['Offload unused apps','Tap an app in iPhone Storage → Offload App. It frees the app but keeps your data for reinstalling.'],
+    ['Empty Recently Deleted','Photos → Albums → Recently Deleted → Select → Delete All. Deleted photos stay here for 30 days.'],
+    ['Trim old messages','Settings → Messages → Keep Messages → 1 Year, and review large attachments in iPhone Storage → Messages.'],
+    ['Clear Safari data','Settings → Apps → Safari → Clear History and Website Data. Check other browsers too.'],
+    ['Remove offline downloads','Music, Podcasts, Netflix and similar apps keep downloads. Remove ones you\'ve already watched or heard.']]};
+const tab=k=>{$('tA').setAttribute('aria-selected',k==='A');$('tI').setAttribute('aria-selected',k==='I');$('steps').innerHTML=GUIDE[k].map(([b,s])=>`<li><b>${b}</b><span>${s}</span></li>`).join('')};
+$('tA').addEventListener('click',()=>tab('A'));$('tI').addEventListener('click',()=>tab('I'));
+tab(/iPhone|iPad/.test(navigator.userAgent)?'I':'A');
+
+files=makeSample();
+for(const x of findings())if(['dup','junk','apk'].includes(x.k))x.pre.forEach(i=>sel.add(i.f.id));
+open.add('dup');render();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "name": "Storage Doctor",
+  "short_name": "Storage",
+  "description": "Find duplicates, junk and large files on your phone and plan a cleanup.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#00463c",
+  "theme_color": "#00463c",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

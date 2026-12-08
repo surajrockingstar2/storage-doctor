@@ -1,7 +1,7 @@
 {
   "name": "Storage Doctor",
   "short_name": "Storage",
-  "description": "Find duplicates, junk and large files on your phone and plan a cleanup.",
+  "description": "Find duplicates, junk and large files on your phone or computer and clean them up.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#00463c",

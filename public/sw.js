@@ -1,5 +1,5 @@
 // Caches the app shell so Storage Doctor opens offline once installed.
-const CACHE = 'storage-doctor-v1';
+const CACHE = 'storage-doctor-v2';
 const SHELL = ['/', '/index.html', '/icon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', e => {
